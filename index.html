@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Folio — Universal Book Reader (PDF, Word, PPT)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
@@ -75,6 +75,7 @@
       display: flex;
       flex-direction: column;
       height: 100vh;
+      height: 100dvh;
     }
 
     /* Top Toolbar */
@@ -128,6 +129,7 @@
       padding: 6px 11px;
       font-size: 13px;
       cursor: pointer;
+      touch-action: manipulation;
       transition: all 0.15s ease;
     }
 
@@ -759,7 +761,98 @@
     @media (max-width: 900px) {
       .stage { padding: 10px 12px; }
       .nav-btn { width: 34px; height: 48px; opacity: 0.85; }
-      .page { padding: 16px 18px 12px; }
+      .page { padding: 14px 16px 10px; }
+    }
+
+    .mobile-nav-btn {
+      display: none;
+    }
+
+    @media (max-width: 640px) {
+      .toolbar {
+        padding: 8px 10px;
+        gap: 8px;
+      }
+      .brand-name {
+        display: none;
+      }
+      .doc-title {
+        max-width: 140px;
+        font-size: 13px;
+      }
+      .controls {
+        gap: 6px;
+        width: 100%;
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        padding-bottom: 2px;
+        -webkit-overflow-scrolling: touch;
+      }
+      .controls button, .controls select {
+        flex-shrink: 0;
+        padding: 7px 10px;
+        font-size: 12.5px;
+      }
+      .stage {
+        padding: 6px;
+      }
+      .home-view {
+        width: 100%;
+        gap: 16px;
+        padding: 4px 2px 70px;
+      }
+      .welcome {
+        padding: 20px 16px;
+      }
+      .welcome h1 {
+        font-size: 20px;
+      }
+      .shelf-grid {
+        grid-template-columns: 1fr;
+      }
+      .book.single-mode {
+        width: 100%;
+        height: 100%;
+        border-radius: 8px;
+      }
+      .page {
+        padding: 12px 14px 10px;
+      }
+      .nav-btn {
+        display: none !important;
+      }
+      .mobile-nav-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px 12px;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .bottom-bar {
+        padding: 8px 10px;
+        gap: 8px;
+        font-size: 12px;
+      }
+      .goto-label {
+        display: none;
+      }
+      .page-jump {
+        width: 48px;
+      }
+      .dict-fab {
+        right: 12px;
+        bottom: 56px;
+        padding: 8px 14px;
+        font-size: 13px;
+      }
+      .dict-popup {
+        left: 10px;
+        right: 10px;
+        width: auto;
+        bottom: 104px;
+        max-height: 60dvh;
+      }
     }
   </style>
 </head>
@@ -768,7 +861,7 @@
     <header class="toolbar">
       <div class="brand">
         <span class="brand-icon">📖</span>
-        <span>Folio Book Reader</span>
+        <span class="brand-name">Folio Book Reader</span>
         <span class="doc-title" id="docTitle"></span>
       </div>
 
@@ -854,10 +947,12 @@
     </main>
 
     <footer class="bottom-bar" id="bottomBar">
+      <button class="mobile-nav-btn" id="mobilePrevBtn" title="Previous Page">‹</button>
       <span id="progressText">Page 1 of 1</span>
       <input type="range" id="pageSlider" min="1" max="1" value="1" />
-      <span>Go to:</span>
+      <span class="goto-label">Go to:</span>
       <input type="number" id="pageJump" class="page-jump" min="1" value="1" />
+      <button class="mobile-nav-btn" id="mobileNextBtn" title="Next Page">›</button>
       <span id="bookmarkStatus" style="color: var(--accent);"></span>
     </footer>
   </div>
@@ -1495,6 +1590,27 @@
 
     els.prevBtn.addEventListener('click', () => turnPage(-1));
     els.nextBtn.addEventListener('click', () => turnPage(1));
+    document.getElementById('mobilePrevBtn').addEventListener('click', () => turnPage(-1));
+    document.getElementById('mobileNextBtn').addEventListener('click', () => turnPage(1));
+
+    // Touch swipe support for phones/tablets
+    let touchStartX = 0;
+    let touchStartY = 0;
+    els.book.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    els.book.addEventListener('touchend', (e) => {
+      if (e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        turnPage(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
 
     els.pageSlider.addEventListener('input', (e) => {
       let val = parseInt(e.target.value, 10);
@@ -1518,7 +1634,14 @@
     });
 
     window.addEventListener('resize', () => {
-      if (state.totalPages && state.type === 'pdf') renderSpread();
+      const shouldSingle = window.innerWidth < 900;
+      if (shouldSingle !== state.singleMode) {
+        state.singleMode = shouldSingle;
+        updateLayoutUI();
+        if (state.totalPages) renderSpread();
+      } else if (state.totalPages && state.type === 'pdf') {
+        renderSpread();
+      }
     });
 
     // Dictionary Popup Logic
